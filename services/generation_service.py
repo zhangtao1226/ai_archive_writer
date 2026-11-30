@@ -183,11 +183,16 @@ class GenerationWorker:
             notify_research_completed(self.config, task['task_id'])
         except Exception:
             logger.exception(f"编研生成失败 task_id={task['task_id']})")
+            failed = False
             with orm_session(self.pool, immediate=True) as session:
                 current = session.get(TaskModel, task['task_id'])
-                if current and current.status != 'running':
+                if current and current.status == 'running':
                     current.status = 'failed'
                     current.updated_at = datetime.now(timezone.utc).isoformat()
+                    failed = True
+            if failed:
+                from services.research_callback_service import notify_research_completed
+                notify_research_completed(self.config, task['task_id'], 'failed')
 
     def save_node(self, task, node, body, citations, model_name):
         with orm_session(self.pool, immediate=True) as session:
