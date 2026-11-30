@@ -7,10 +7,8 @@
 
 import os
 import re
-import glob
 import time
 import logging
-from operator import index
 from pathlib import Path
 from datetime import datetime
 from logging.handlers import TimedRotatingFileHandler
@@ -44,69 +42,39 @@ class LoggerDetector(TimedRotatingFileHandler):
         if self.stream:
             self.stream.close()
             self.stream = None
-
-        current_time = datetime.now()
-        time_str = current_time.strftime(self.suffix)
-        base_name = self.baseFilename
-
-        new_filename = f"{base_name}.{time_str}"
-        index = 1
-
-        while os.path.exists(f"{new_filename}.{index}" if index > 1 else new_filename):
-            if index == 1:
-                new_filename = f"{new_filename}.{index}"
-            else:
-                new_filename = f"{new_filename.rsplit('.', 1)[0]}.{index}"
-            index += 1
-
+        base = f"{self.baseFilename}.{datetime.now().strftime(self.suffix)}"
+        target = base
+        sequence = 1
+        while os.path.exists(target):
+            target = f"{base}.{sequence}"
+            sequence += 1
         try:
-            if os.path.exists(base_name):
-                os.rename(base_name, new_filename)
-        except Exception as e:
-            print(f"日志文件重命名失败: {e}")
+            if os.path.exists(self.baseFilename):
+                os.rename(self.baseFilename, target)
+        finally:
+            # 必须推进时间，否则达到时间阈值后每条日志都会再次轮转。
+            now = int(time.time())
+            self.rolloverAt = self.computeRollover(now)
+            while self.rolloverAt <= now:
+                self.rolloverAt += self.interval
+            if not self.delay:
+                self.stream = self._open()
 
-        self._cleanup_odl_logs()
+    # 不自动批量删除历史日志，保留供用户手动清理。
 
-        if not self.delay:
-            self.stream = self._open()
-
-    def _cleanup_odl_logs(self):
-        if self.backupCount <= 0:
-            return
-
-        log_dir = os.path.dirname(self.baseFilename)
-        file_prefix = os.path.basename(self.baseFilename)
-        log_files = sorted(glob.glob(os.path.join(log_dir, f"{file_prefix}.*")), key=os.path.getmtime)
-
-        expire_timestamp = time.time() - (self.backupCount * 86400)
-
-        for file_path in log_files:
-            try:
-                file_mtime = os.path.getmtime(file_path)
-                if file_mtime < expire_timestamp:
-                    os.remove(file_path)
-                    log_files.remove(file_path)
-                    continue
-            except Exception as e:
-                print(f"清理日志文件失败: {file_path}: {e}")
-
-        retain_files = log_files[-self.backupCount:]
-        for file_path in log_files:
-            if file_path not in retain_files:
-                try:
-                    os.remove(file_path)
-                except Exception as e:
-                    print(f"清理日志文件失败: {file_path}: {e}")
 
 def setup_logger(log_dir="logs", log_name="app", max_log_size=10, retention_days=7):
     Path(log_dir).mkdir(parents=True, exist_ok=True)
-    log_file_path = os.path.join(log_dir, f"{log_name}.log")
+    log_file_path = os.path.join(log_dir, f"{log_name}.{os.getpid()}.log")
 
     logger = logging.getLogger(log_name)
     if logger.handlers:
-        logger.handlers.clear()
+        for handler in list(logger.handlers):
+            logger.removeHandler(handler)
+            handler.close()
 
     logger.setLevel(logging.INFO)
+    logger.propagate = False
 
     log_formatter = logging.Formatter(
         "%(asctime)s | %(levelname)-8s | %(filename)s:%(lineno)d | %(message)s",
