@@ -17,6 +17,9 @@ current_file_path = Path(__file__).resolve()
 root_path = current_file_path.parent.parent
 
 class Config(BaseSettings):
+    research_callback_url: str = os.getenv("RESEARCH_CALLBACK_URL", "")
+    research_callback_timeout_seconds: float = Field(default=30, gt=0)
+
 
     material_api_base_url: str = os.getenv("BASE_API_URL", "")
     material_contain_row: bool = True

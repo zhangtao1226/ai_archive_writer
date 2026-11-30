@@ -179,6 +179,8 @@ class GenerationWorker:
                 now = datetime.now(timezone.utc).isoformat()
                 current.status = 'completed'
                 current.updated_at = now
+            from services.research_callback_service import notify_research_completed
+            notify_research_completed(self.config, task['task_id'])
         except Exception:
             logger.exception(f"编研生成失败 task_id={task['task_id']})")
             with orm_session(self.pool, immediate=True) as session:
