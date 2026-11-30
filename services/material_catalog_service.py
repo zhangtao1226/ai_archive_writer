@@ -11,7 +11,6 @@ import requests
 from functools import wraps
 from time import monotonic
 from core.LoggerDetector import logger
-from services.reference_material_service import read_local_attachment
 
 
 def iter_materials(payload):
@@ -72,7 +71,7 @@ def log_material_operation(operation):
             if operation == '素材回调':
                 context = f"category_id={data.get('category_id')} material_id={data.get('material_id')} success={data.get('success')}"
             elif operation == '附件读取':
-                context = f"attachment_id={data.get('attachment_id')} mode={'http' if self.config.material_attachment_download_path else 'local'}"
+                context = f"attachment_id={data.get('attachment_id')} mode=http"
             else:
                 context = f"contain_row={self.config.material_contain_row} unlimited_row={self.config.material_unlimited_row}"
             logger.info(f"{operation}开始 {context}")
@@ -134,7 +133,6 @@ class MaterialCatalogClient:
             allow_redirects=False
         )
 
-        print(f"content = {r.content.decode('utf-8')}")
         self._check_response(r)
         return r.json()
 
@@ -158,13 +156,16 @@ class MaterialCatalogClient:
 
     @log_material_operation('附件读取')
     def attachment(self,attachment,allowed):
-        path=self.config.material_attachment_download_path
+        path=(self.config.material_attachment_download_path or "/api/v1/public/materials/attachments").strip()
 
         if not path.startswith('/') or path.startswith('//'):
             raise ValueError('附件下载接口必须为同一素材服务的相对路径')
 
-        url = self.base + path + "/" + attachment['attachment_id']
-        print(f"下载附件 url = {url}")
+        attachment_id = quote(str(attachment['attachment_id']), safe='')
+        path = path.format(attachment_id=attachment_id) if '{attachment_id}' in path else path.rstrip('/') + '/' + attachment_id
+        url = self.base + path
+        if not allowed(): raise InterruptedError('入库窗口结束')
+        logger.info(f"请求下载附件 GET path={path} stream=True")
         data=bytearray()
 
         with self.client.get(url, stream=True, timeout=self.timeout, allow_redirects=False) as response:
@@ -175,4 +176,5 @@ class MaterialCatalogClient:
                 if len(data)>self.config.material_attachment_max_bytes:
                     logger.warning("附件超过大小限制")
                     raise ValueError('附件超过大小限制')
+        if not data: raise ValueError("附件下载内容为空")
         return bytes(data)

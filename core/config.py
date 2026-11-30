@@ -23,7 +23,7 @@ class Config(BaseSettings):
     material_unlimited_row: int = Field(default=50, ge=1)
     material_api_url: str = os.getenv("MATERIAL_API_URL", "")
     material_api_callback_url: str = os.getenv("MATERIAL_API_CALLBACK_URL", "")
-    material_attachment_download_path: str = os.getenv("MATERIAL_ATTACHMENT_DOWNLOAD_PATH", "")
+    material_attachment_download_path: str = os.getenv("MATERIAL_ATTACHMENT_DOWNLOAD_PATH", "") or "/api/v1/public/materials/attachments"
     material_callback_retry_seconds: int = Field(default=60, ge=1)
     material_api_token: str = ""
     material_api_api_key: str = "erren_lantai_2026"

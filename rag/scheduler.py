@@ -91,11 +91,14 @@ class IngestionScheduler:
                 }
 
                 def ingest(data, suffix, source, meta):
+                    logger.info(f"入库开始 source={source} bytes={len(data)}")
                     digest=sha256(data).hexdigest()
                     versions.append((source,digest))
                     record=self.records.claim(source,digest,signature,category)
                     if record is None:
-                        if self.records.completed(source,digest,signature): return
+                        if self.records.completed(source,digest,signature):
+                            logger.info(f"复用已完成入库 source={source}")
+                            return
                         raise InterruptedError('素材已停用、删除或由其他任务处理')
                     try:
                         def allowed(): return self.allowed() and self.records.active(record['id'])
@@ -122,10 +125,13 @@ class IngestionScheduler:
                             self.kb.collection.delete(ids=stale)
                         self.records.finish(record['id'],'completed',info=vector_info)
                         if not self.records.completed(source,digest,signature): raise InterruptedError('素材状态变化')
+                        logger.info(f"入库完成 source={source} chunks={len(vector_info['chunk_ids'])}")
                     except InterruptedError as exc:
                         self.records.finish(record['id'],'interrupted',error=str(exc)); raise
                     except Exception as exc:
-                        self.records.finish(record['id'],'failed',error=str(exc)); raise
+                        self.records.finish(record['id'],'failed',error=str(exc))
+                        logger.exception(f'入库失败 source={source}')
+                        raise
                 try:
                     ingest(material_text(info,material).encode(),'.txt',base+'/description',
                            {**metadata,'source_type':'description'})
@@ -145,9 +151,16 @@ class IngestionScheduler:
                             {**metadata,'source_type':'attachment','attachment_id':attachment['attachment_id'],
                              'file_name':attachment.get('file_name','')})
                     except InterruptedError: interrupted=True; break
-                    except Exception as exc: errors.append(str(exc))
-                if interrupted: continue
+                    except Exception as exc:
+                        errors.append(str(exc))
+                        logger.error(f"附件处理失败 category_id={category} material_id={material['id']} attachment={attachment.get('attachment_id') if isinstance(attachment,dict) else None} error={exc}")
+                if interrupted:
+                    logger.warning(f"素材入库中断，不回调 category_id={category} material_id={material['id']}")
+                    continue
+                if errors:
+                    logger.error(f"素材入库未全部完成，不回调 category_id={category} material_id={material['id']} errors={errors}")
+                    continue
                 version=sha256(json.dumps([material,versions,signature],sort_keys=True,ensure_ascii=False).encode()).hexdigest()
-                callbacks.enqueue(category,material['id'],version,not errors)
-                if errors: logger.error(f'素材入库失败 category_id={category} material_id={material["id"]} errors={errors}')
+                logger.info(f"档案及全部附件入库完成 category_id={category} material_id={material['id']} attachments={len(attachments)}")
+                callbacks.enqueue(category,material['id'],version,True)
                 callbacks.flush(api,self.allowed)
