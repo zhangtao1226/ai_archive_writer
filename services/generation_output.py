@@ -18,14 +18,18 @@ def parse_output(content, hits):
     ids = data.get('citation_ids')
     if not isinstance(body, str) or not body.strip():
         raise ValueError('模型返回空正文')
+
     if re.search(r'<\/?think\b|thinking process|analysis:', body, re.I):
         raise ValueError('模型仍返回思考过程，请检查模型聊天模板')
+
     chinese = len(re.findall(r'[\u4e00-\u9fff]', body))
     english = len(re.findall(r'[A-Za-z]', body))
     if not chinese or english > chinese:
         raise ValueError('正文不是以中文为主')
+
     if not isinstance(ids, list) or any(not 1 <= int(i) <= len(hits) for i in ids):
         raise ValueError('引用编号无效')
+
     citations = []
     for i in dict.fromkeys(ids):
         hit = hits[i-1]

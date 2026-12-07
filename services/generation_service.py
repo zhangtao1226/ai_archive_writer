@@ -181,6 +181,7 @@ class GenerationWorker:
                 current.updated_at = now
             from services.research_callback_service import notify_research_completed
             notify_research_completed(self.config, task['task_id'])
+
         except Exception:
             logger.exception(f"编研生成失败 task_id={task['task_id']})")
             failed = False
