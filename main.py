@@ -10,11 +10,10 @@ from queue import Queue, Empty
 from threading import Event, Thread
 from contextlib import asynccontextmanager
 from fastapi.responses import StreamingResponse
-from fastapi import FastAPI, Request, Depends, HTTPException, Query
+from fastapi import FastAPI, Request, Depends, HTTPException, Query, UploadFile, File
 from pydantic import ValidationError
 from sqlite3 import Error as SQLiteError
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.util import await_
 
 from core.config import configs
 from core.db import close_database_pools
@@ -34,6 +33,8 @@ from services.research_paramenter_adapter import normalize_research_request
 @asynccontextmanager
 async def lifespan(app):
     """初始化数据库和后台任务，退出时等待任务结束并关闭连接池。"""
+    from rag.pdf_ocr import initialize_ocr
+    await asyncio.to_thread(initialize_ocr, configs)
     await asyncio.to_thread(TaskService().initialize)
     await asyncio.to_thread(TaskContentService().initialize)
     app.state.chat_service = ChatService(configs)
@@ -69,6 +70,27 @@ async def health_check():
     message = "服务正在运行中·······"
     logger.info(f"检查服务运行状态: {message}")
     return ResponseUtil.success(message=message)
+
+@app.post("/v1/ocr")
+async def ocr_pdf(file: UploadFile = File(...)):
+    """multipart/form-data 上传 PDF，逐页 OCR，返回正文及识别信息，不入库。"""
+    from rag.pdf_ocr import extract_pdf
+    try:
+        if not (file.filename or '').lower().endswith('.pdf'):
+            raise HTTPException(status_code=415, detail="目前仅支持 PDF 文件")
+        data = await file.read(configs.material_attachment_max_bytes + 1)
+        if len(data) > configs.material_attachment_max_bytes:
+            raise HTTPException(status_code=413, detail="PDF 超过大小限制")
+        result = await asyncio.to_thread(extract_pdf, data, force_ocr=True)
+        return ResponseUtil.success(data=result)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        logger.exception("OCR 服务不可用")
+        raise HTTPException(status_code=503, detail="OCR 服务不可用，请检查依赖和模型") from exc
+    finally:
+        await file.close()
+
 
 @app.post("/v1/editing_research")
 async def editing_research(request: Request):

@@ -7,16 +7,16 @@
 
 from io import BytesIO
 
-from pypdf.generic import read_object
 
 
-def extract_text(data: bytes, suffix: str) -> str:
+
+def extract_text(data: bytes, suffix: str, *, should_continue=None) -> str:
     suffix = suffix.lower()
     if suffix in {'.txt', '.md'}:
         text = data.decode('utf-8-sig')
     elif suffix == '.pdf':
-        from pypdf import PdfReader
-        text = '\n\n'.join(page.extract_text() or '' for page in PdfReader(BytesIO(data)).pages)
+        from rag.pdf_ocr import extract_pdf
+        text = extract_pdf(data, should_continue=should_continue)['text']
     elif suffix == '.xls':
         import xlrd
         book = xlrd.open_workbook(file_contents=data)

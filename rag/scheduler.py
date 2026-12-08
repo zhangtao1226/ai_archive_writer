@@ -68,7 +68,7 @@ class IngestionScheduler:
                         'model':self.config.embedding_model_path,
                         'chunk_size':800,
                         'overlap':120,
-                        'parser_version':2
+                        'parser_version':getattr(self.config, 'rag_parser_version', 2)
                 },sort_keys=True
                 ).encode()
             ).hexdigest()
@@ -103,7 +103,7 @@ class IngestionScheduler:
                     try:
                         def allowed(): return self.allowed() and self.records.active(record['id'])
                         if not allowed(): raise InterruptedError('入库窗口结束')
-                        text=extract_text(data,suffix)
+                        text=extract_text(data,suffix,should_continue=allowed) if suffix.lower() == '.pdf' else extract_text(data,suffix)
                         if self.kb is None:
                             from rag.indexing import KnowledgeBase
                             self.kb=KnowledgeBase()

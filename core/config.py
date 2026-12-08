@@ -43,6 +43,20 @@ class Config(BaseSettings):
     vllm_max_tokens: int = Field(default=4096, ge=1)
     llm_context_max_chars: int = Field(default=20000, ge=1)
 
+    ocr_device: str = "gpu:0"
+    ocr_detection_model_dir: str = f"{root_path}/resources/models/ocr/detection"
+    ocr_recognition_model_dir: str = f"{root_path}/resources/models/ocr/recognition"
+    ocr_orientation_model_dir: str = f"{root_path}/resources/models/ocr/textline_orientation"
+    ocr_detection_model_name: str = "PP-OCRv5_server_det"
+    ocr_recognition_model_name: str = "PP-OCRv5_server_rec"
+    ocr_orientation_model_name: str = "PP-LCNet_x1_0_textline_ori"
+    ocr_dpi: int = Field(default=200, ge=72, le=400)
+    ocr_max_pages: int = Field(default=200, ge=1)
+    ocr_max_pixels: int = Field(default=16000000, ge=1000000)
+    ocr_min_confidence: float = Field(default=0.75, ge=0, le=1)
+    # 显式增加此版本会重新处理历史资料，部署后先抽样验证再启用。
+    rag_parser_version: int = 2
+
     # 嵌入模型路径
     embedding_model_path:str = f"{root_path}/resources/models/Qwen3-Embedding-4B"
 
